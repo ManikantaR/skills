@@ -28,11 +28,14 @@ header p{margin:0;color:var(--dim);max-width:800px}
 .view-toggle{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;flex-shrink:0}
 .view-toggle button{background:var(--panel-2);color:var(--dim);border:none;padding:7px 12px;font-size:12px;font-weight:600;cursor:pointer}
 .view-toggle button.active{background:var(--accent);color:#fff}
-.layout{display:grid;grid-template-columns:260px 6px 1fr;gap:0;align-items:start}
+.layout{display:grid;grid-template-columns:260px 6px 1fr;gap:0;align-items:start;transition:grid-template-columns .15s}
+.layout.collapsed aside,.layout.collapsed .resize-handle{overflow:hidden;padding:0}
 aside{position:sticky;top:64px;height:calc(100vh - 64px);overflow:auto;padding:14px}
 .resize-handle{position:sticky;top:64px;height:calc(100vh - 64px);cursor:col-resize;background:var(--line);transition:background .15s}
 .resize-handle:hover,.resize-handle.dragging{background:var(--accent)}
-aside h2{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim);margin:0 0 8px}
+.sidebar-toggle{background:var(--panel-2);color:var(--dim);border:1px solid var(--line);border-radius:8px;padding:7px 10px;font-size:12px;font-weight:600;cursor:pointer;flex-shrink:0}
+.sidebar-toggle:hover{color:var(--fg)}
+aside h2{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--dim);margin:0 0 8px;display:flex;justify-content:space-between;align-items:center}
 .tree{list-style:none;margin:0 0 20px;padding:0}
 .tree li{margin-bottom:2px}
 .tree a{display:flex;gap:6px;align-items:center;padding:5px 6px;border-radius:6px;color:var(--fg);text-decoration:none;font-size:12.5px}
@@ -41,7 +44,11 @@ aside h2{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(
 .tree input[type=checkbox]{margin:0}
 .tree .path{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tree .stat{color:var(--dim);font-size:10.5px;font-variant-numeric:tabular-nums}
-#graph{width:100%;height:180px;border:1px solid var(--line);border-radius:8px;background:var(--panel-2);cursor:grab}
+.graph-wrap{position:relative}
+#graph{display:block;width:100%;height:180px;border:1px solid var(--line);border-radius:8px 8px 0 0;background:var(--panel-2);cursor:grab}
+.graph-resize{height:7px;border:1px solid var(--line);border-top:none;border-radius:0 0 8px 8px;background:var(--panel-2);cursor:row-resize;position:relative}
+.graph-resize::after{content:'';position:absolute;left:50%;top:2px;width:24px;height:2px;background:var(--dim);border-radius:2px;transform:translateX(-50%)}
+.graph-resize:hover,.graph-resize.dragging{background:var(--line)}
 main{padding:20px;max-width:900px}
 .narrative{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin-bottom:20px}
 .narrative h2{margin:0 0 8px;font-size:14px}
@@ -73,6 +80,7 @@ table.diff.split col.no{width:44px}
 table.diff.split col.marker{width:18px}
 table.diff.split col.code{width:auto}
 table.diff.split col.gap{width:1px}
+table.diff.split col.btn{width:64px}
 td.gap{background:var(--line);padding:0;width:1px}
 td.blank{background:var(--panel-2)}
 .callout-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--accent);cursor:pointer;margin-right:4px}
@@ -109,6 +117,7 @@ button.ghost{background:none;border:1px solid var(--line);color:var(--fg);border
     <h1 id="hdr-title">Diff Walkthrough</h1>
     <p id="hdr-sub"></p>
   </div>
+  <button class="sidebar-toggle" id="sidebar-toggle" title="Hide/show the file panel">☰ Panel</button>
   <div class="view-toggle" id="view-toggle">
     <button data-mode="unified">Unified</button>
     <button data-mode="split">Side-by-side</button>
@@ -116,11 +125,14 @@ button.ghost{background:none;border:1px solid var(--line);color:var(--fg);border
 </header>
 
 <div class="layout" id="layout">
-  <aside>
+  <aside id="aside">
     <h2>Changed files</h2>
     <ul class="tree" id="tree"></ul>
     <h2>File relationships</h2>
-    <canvas id="graph" width="240" height="180"></canvas>
+    <div class="graph-wrap">
+      <canvas id="graph" width="240" height="180"></canvas>
+      <div class="graph-resize" id="graph-resize" title="Drag to resize"></div>
+    </div>
   </aside>
 
   <div class="resize-handle" id="resize-handle"></div>
@@ -309,7 +321,7 @@ function renderSplitHunk(f, h){
       </tr>${callouts.map(l => calloutRow(l, 7)).join('')}`;
   }).join('');
   return `<table class="diff split">
-    <colgroup><col class="no"><col class="marker"><col class="code"><col class="gap"><col class="no"><col class="marker"><col class="code"></colgroup>
+    <colgroup><col class="no"><col class="marker"><col class="code"><col class="gap"><col class="no"><col class="marker"><col class="code"><col class="btn"></colgroup>
     <tbody>${rows}</tbody></table>`;
 }
 
@@ -428,8 +440,13 @@ document.getElementById('files').addEventListener('click', e => {
 (function renderGraph(){
   const canvas = document.getElementById('graph');
   const ctx = canvas.getContext('2d');
+  const GRAPH_HEIGHT_KEY = 'diffwalk:graphHeight';
+  const savedHeight = parseInt(localStorage.getItem(GRAPH_HEIGHT_KEY) || '180', 10);
+  canvas.height = savedHeight;
+  canvas.style.height = savedHeight + 'px';
+
   const nodes = DATA.files.map((f, i) => ({
-    id: f.path, x: 120 + Math.cos(i) * 60, y: 90 + Math.sin(i) * 40, vx: 0, vy: 0,
+    id: f.path, x: canvas.width/2 + Math.cos(i) * 60, y: canvas.height/2 + Math.sin(i) * 40, vx: 0, vy: 0,
     r: 5 + Math.min(10, (f.additions + f.deletions) / 20),
   }));
   const byId = Object.fromEntries(nodes.map(n => [n.id, n]));
@@ -507,6 +524,52 @@ document.getElementById('files').addEventListener('click', e => {
         break;
       }
     }
+  });
+
+  // Drag the strip below the canvas to resize it. Only the CSS height changes
+  // while dragging (cheap); on release we resize the actual canvas resolution
+  // and re-settle the layout into the new bounds with a short burst of ticks.
+  const resizeHandle = document.getElementById('graph-resize');
+  let dragStartY = 0, dragStartH = savedHeight;
+  function onGraphMove(e){
+    const h = Math.max(100, Math.min(500, dragStartH + (e.clientY - dragStartY)));
+    canvas.style.height = h + 'px';
+  }
+  function onGraphUp(){
+    resizeHandle.classList.remove('dragging');
+    document.removeEventListener('mousemove', onGraphMove);
+    document.removeEventListener('mouseup', onGraphUp);
+    const h = parseInt(canvas.style.height, 10);
+    canvas.height = h;
+    localStorage.setItem(GRAPH_HEIGHT_KEY, String(h));
+    let n = 0;
+    const resettle = setInterval(() => { tick(); draw(); if (++n > 40) clearInterval(resettle); }, 16);
+  }
+  resizeHandle.addEventListener('mousedown', e => {
+    dragStartY = e.clientY;
+    dragStartH = canvas.getBoundingClientRect().height;
+    resizeHandle.classList.add('dragging');
+    document.addEventListener('mousemove', onGraphMove);
+    document.addEventListener('mouseup', onGraphUp);
+    e.preventDefault();
+  });
+})();
+
+/* ---------- sidebar hide/show ---------- */
+(function initSidebarToggle(){
+  const layout = document.getElementById('layout');
+  const btn = document.getElementById('sidebar-toggle');
+  const KEY = 'diffwalk:sidebarCollapsed';
+  let collapsed = localStorage.getItem(KEY) === '1';
+  function apply(){
+    layout.classList.toggle('collapsed', collapsed);
+    layout.style.gridTemplateColumns = collapsed ? '0px 0px 1fr' : `${localStorage.getItem('diffwalk:asideWidth') || 260}px 6px 1fr`;
+  }
+  apply();
+  btn.addEventListener('click', () => {
+    collapsed = !collapsed;
+    localStorage.setItem(KEY, collapsed ? '1' : '0');
+    apply();
   });
 })();
 
