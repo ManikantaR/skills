@@ -1,0 +1,6 @@
+{
+  "name": "diff-walkthrough",
+  "version": "1.0.0",
+  "description": "Open an interactive, junior-developer-friendly walkthrough of a git diff or PR in the user's real Chrome browser — changed-file graph, plain-English before/after narrative, risk-highlighted annotated diff, and a comprehension quiz derived from the diff's actual risk points. Runs from a plain terminal claude session via a small local bridge server; ships the diff-walkthrough skill + a /diff-walkthrough command.",
+  "author": { "name": "Manikanta Radhakrishna" }
+}
