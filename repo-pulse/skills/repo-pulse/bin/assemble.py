@@ -15,7 +15,8 @@ import os
 import runpy
 import sys
 
-from _corepath import resolve_core
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))  # real dir: works via symlink / python -I
+from _corepath import resolve_core  # noqa: E402
 
 core = resolve_core()
 target = os.path.join(core, "assemble.py")

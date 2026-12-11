@@ -22,7 +22,7 @@ _MARKER = "gather_lib.py"
 
 
 def resolve_core():
-    here = os.path.dirname(os.path.abspath(__file__))
+    here = os.path.dirname(os.path.realpath(__file__))
     cands = []
     env = os.environ.get("REPO_PULSE_CORE")
     if env:

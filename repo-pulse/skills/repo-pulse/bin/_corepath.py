@@ -22,7 +22,9 @@ _MARKER = "gather_lib.py"
 
 
 def resolve_core():
-    here = os.path.dirname(os.path.abspath(__file__))
+    # Resolve relative to this script's REAL location (follows symlinks), never to cwd or a
+    # fixed install root like ~/.claude, so plain copies, symlinks and other harnesses all work.
+    here = os.path.dirname(os.path.realpath(__file__))
     cands = []
     env = os.environ.get("REPO_PULSE_CORE")
     if env:
