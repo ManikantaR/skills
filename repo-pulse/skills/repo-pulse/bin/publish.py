@@ -25,7 +25,7 @@ import subprocess
 import sys
 import tempfile
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # for _corepath
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))  # for _corepath (real dir: works via symlink / python -I)
 from _corepath import resolve_core  # noqa: E402
 
 CORE = resolve_core()

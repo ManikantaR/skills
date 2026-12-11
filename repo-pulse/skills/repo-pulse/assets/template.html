@@ -149,6 +149,12 @@ footer .note{font-size:12px; color:var(--ink-3); max-width:36ch; text-align:righ
 
   <div id="tracks"></div>
 
+  <div class="sec hidden" id="prsSec"><h2>Open PRs</h2><span class="meta" id="prsMeta"></span></div>
+  <div class="board" id="prs"></div>
+
+  <div class="sec hidden" id="coxdSec"><h2>coxd factory</h2><span class="meta" id="coxdMeta"></span></div>
+  <div class="board" id="coxd"></div>
+
   <div class="sec hidden" id="attnSec"><h2>Needs attention</h2><span class="meta" id="attnMeta"></span></div>
   <div class="attn-grid" id="attn"></div>
 
@@ -250,6 +256,35 @@ const DATA = {{DATA}};
 
   // extra tracks (e.g. v2)
   $("#tracks").innerHTML=(D.tracks||[]).map(t=>`<div class="sec"><h2>${esc(t.label)}</h2><span class="meta">${esc(t.meta||"")}</span></div><div class="track"><div class="board">${ISS.filter(i=>i.track===t.id).sort((a,b)=>a.n-b.n).map(cardHTML).join("")}</div></div>`).join("");
+
+  // open PRs with check state (from status.json pulls.open; optional)
+  const PRS=((D.pulls||{}).open)||[];
+  const CK={green:["done","checks green"],red:["attn2","checks red"],pending:["prog","checks running"],none:["open","no checks"],unknown:["open","checks unknown"]};
+  if(PRS.length){
+    $("#prsSec").classList.remove("hidden");
+    const cnt=k=>PRS.filter(p=>((p.checks||{}).state||"unknown")===k).length;
+    $("#prsMeta").textContent=`${PRS.length} open · ${cnt("green")} green · ${cnt("red")} red · ${cnt("pending")} running`;
+    $("#prs").innerHTML=PRS.slice().sort((a,b)=>a.n-b.n).map(p=>{const c=p.checks||{},k=CK[c.state||"unknown"]||CK.unknown;
+      const href=p.url||(U?`${U}/pull/${p.n}`:"#");
+      const meta=[p.draft?"draft":"",p.review?String(p.review).toLowerCase().replace(/_/g," "):"",p.mergeable==="CONFLICTING"?"conflicts":"",
+        c.state&&c.state!=="unknown"&&c.state!=="none"?`${c.pass||0}✓ ${c.fail||0}✗ ${c.pending||0}…`:"",(c.failing||[]).length?"failing: "+c.failing.join(", "):""].filter(Boolean);
+      return `<a class="card ${c.state==="red"?"attn":""}" href="${esc(href)}" target="_blank" rel="noopener"><div class="id num">#${esc(p.n)}</div><div class="body"><div class="t">${esc(p.t)}</div><div class="m">${meta.map(m=>`<span>${esc(m)}</span>`).join("")}</div></div><div style="display:flex;align-items:center;gap:10px"><span class="rt">${k[1]}</span><i class="st ${k[0]}"></i></div></a>`;}).join("");
+  }
+
+  // coxd board tasks for this repo (from status.json coxd; optional)
+  const CX=D.coxd||{};
+  if(CX.available){
+    $("#coxdSec").classList.remove("hidden");
+    const hd=CX.head||{}, T=CX.tasks||[];
+    $("#coxdMeta").textContent=`factory ${hd.factory_paused?"PAUSED":"running"}`+(hd.quota_window_until?` · usage-limit park until ${hd.quota_window_until}`:"")+` · ${T.length} active task(s)`;
+    const cls=st=>st==="needs_human"||st==="failed"?"attn2":st==="pr_ready"?"done":/^waiting/.test(st)?"open":"prog";
+    $("#coxd").innerHTML=T.length?T.map(t=>{const pr=(t.pr||"").match(/\/pull\/(\d+)/);
+      return `<${t.pr?"a":"div"} class="card ${cls(t.state)==="attn2"?"attn":""}" ${t.pr?`href="${esc(t.pr)}" target="_blank" rel="noopener"`:""}><div class="id num">${pr?"#"+esc(pr[1]):"—"}</div><div class="body"><div class="t">${esc(t.title||t.id)}</div><div class="m">${t.reason?`<span class="note">${esc(t.reason)}</span>`:""}${t.class?`<span>${esc(t.class)}</span>`:""}</div></div><div style="display:flex;align-items:center;gap:10px"><span class="rt">${esc(t.state)}</span><i class="st ${cls(t.state)}"></i></div></${t.pr?"a":"div"}>`;}).join("")
+      :`<div class="card" style="cursor:default"><div class="id num">—</div><div class="body"><div class="t">No active coxd tasks for this repo.</div></div><div></div></div>`;
+  } else if(CX.reason && !/^disabled/.test(CX.reason)){
+    $("#coxdSec").classList.remove("hidden");
+    $("#coxdMeta").textContent="unavailable: "+CX.reason;
+  }
 
   // attention (optional)
   const A=D.attention||[];

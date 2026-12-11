@@ -49,7 +49,16 @@ Use TaskCreate to track these if the repo is non-trivial.
    ```
    python3 <skill>/bin/gather.py <repo> -o /tmp/status.json
    ```
-   It degrades gracefully with no `gh`/network. Read the printed summary + the JSON. **If
+   It degrades gracefully with no `gh`/network. It also collects (read-only):
+   - **open-PR check state**: `pulls.open[]` carries `checks` (`green|red|pending|none|unknown`,
+     pass/fail/pending counts, failing check names), `review`, `mergeable`, `url`;
+     `summary.prs_open_checks` counts them.
+   - **coxd board tasks for this repo**: `coxd` = `{available, head, tasks, by_state, needs_human}`
+     from lead-heartbeat's `board.py --json` (found via `$REPO_PULSE_BOARD`, a sibling
+     `lead-heartbeat` skill, or `~/.claude/skills/lead-heartbeat`). Unavailable → `{available:false,
+     reason}`; never fails the gather. `--coxd off` skips it (e.g. repos not driven by coxd).
+
+   Read the printed summary + the JSON. **If
    `status.json` has a top-level `warning` (GitHub data unavailable), copy it verbatim into
    `DATA.warning` and treat every issue/PR/security count as *unknown*, never zero — a repo whose
    tracker you couldn't read is not a repo with no issues.**
@@ -121,7 +130,9 @@ safe inline HTML (`<b>`, `<a>`). Everything else is escaped.
   "attention": [ {"id":"#60|◆","label":"live parity","title":"…","href":"…"} ],
   "stack": ["Python","fastapi","next 16.2.6"],
   "footer":"Generated … by repo-pulse …",
-  "summary": {…}, "git": {…}                  // pass through from status.json (tiles use them)
+  "summary": {…}, "git": {…},                 // pass through from status.json (tiles use them)
+  "pulls": {"open":[…]},                      // pass through: renders the "Open PRs" section with check state
+  "coxd": {…}                                 // pass through: renders the "coxd factory" section
 }
 ```
 
@@ -129,6 +140,10 @@ safe inline HTML (`<b>`, `<a>`). Everything else is escaped.
 - `<skill>` = this skill dir. `bin/assemble.py` and `bin/gather.py` locate the shared `core/`
   themselves (env `REPO_PULSE_CORE` → vendored `bin/_core` → walk-up → relative), so they work
   whether the skill is symlinked, cloned, or plain-copied into another harness.
+- Scripts resolve everything from their own real location (symlinks followed), never from cwd or
+  a fixed `~/.claude` path, and work under `python3 -I`.
+- Read-only / dry run: point `-o` and `--out` at a scratch folder instead of the repo's `docs/`
+  (assemble writes its sidecars next to `--out`). Nothing is written into the repo then.
 - The engine is the source of truth for counts; if your narrative and the numbers disagree, the
   numbers win — fix the narrative.
 - Keep the whole thing under a few seconds of LLM work: the engine did the heavy lifting.

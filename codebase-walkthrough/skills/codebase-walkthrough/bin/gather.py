@@ -19,7 +19,7 @@ import json
 import os
 import sys
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # for _corepath
+sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))  # for _corepath
 from _corepath import resolve_core  # noqa: E402
 
 sys.path.insert(0, resolve_core())
